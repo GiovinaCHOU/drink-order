@@ -696,7 +696,7 @@ async function submitOrder(){
         calLines.push(gcalUrl(title,startStr,endStr,details+'',1));// 1=Lavender 薰衣草色
       }
       if(calLines.length)msg+='\n📅 '+calLines.join('\n📅 ');
-      fetch(`https://ntfy.sh/${S.settings.ntfyTopic}`,{method:'POST',body:msg,mode:'no-cors'}).catch(()=>{});
+      fetch(`https://ntfy.sh/${S.settings.ntfyTopic}`,{method:'POST',body:msg,mode:'no-cors'}).then(()=>showToast('📲 推播已送出')).catch(e=>showToast('⚠️ 推播失敗：'+e.message));
     }
     renderSuccess(order);showView('v-success');S.cart=[];S.hasRack=null;buildMenu();renderCart();if(order.hasTea)loadTeaUsage();
   }catch(e){showToast(`❌ ${e.message||'提交失敗，請重試'}`);}
