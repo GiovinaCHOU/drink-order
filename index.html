@@ -290,6 +290,7 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
     <div class="section-label">點餐</div>
     <div class="tab-bar" id="tab-bar"></div>
     <div id="menu-panels"></div>
+    <div id="tea-section"></div>
     <div style="height:100px"></div>
   </div>
   <div class="cart-bar">
@@ -363,6 +364,7 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
   <div class="admin-tabs">
     <button class="atab active" onclick="switchAdminTab('orders')">訂單</button>
     <button class="atab" onclick="switchAdminTab('milk')">牛奶叫貨</button>
+    <button class="atab" onclick="switchAdminTab('tea')">茶包活動</button>
     <button class="atab" onclick="switchAdminTab('stock')">商品管理</button>
     <button class="atab" onclick="switchAdminTab('settings')">設定</button>
   </div>
@@ -379,6 +381,7 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
       <div id="order-list"></div>
     </div>
     <div class="apanel" id="panel-milk"><div style="height:8px"></div><div id="milk-admin-content"></div></div>
+    <div class="apanel" id="panel-tea"><div style="height:8px"></div><div id="tea-admin-content"></div></div>
     <div class="apanel" id="panel-stock">
       <div style="height:8px"></div>
       <div id="products-admin-content"></div>
@@ -464,6 +467,8 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
 </div>
 <script>
 const DAYS_ZH=['日','一','二','三','四','五','六'];
+const TEA_TYPES=['伯爵茶','紅茶包','國寶茶','蕎麥茶','洋甘菊茶','蘋果茶','蜜桃茶'];
+const TEA_DEADLINE=new Date('2026-12-30T17:00:00');
 const MENU=[
   {id:'coffee',label:'☕ 咖啡｜拿鐵',items:[{id:'c1',name:'經典美式',price:65,temp:'both'},{id:'c2',name:'經典拿鐵',price:80,temp:'both'},{id:'c3',name:'焦糖拿鐵',price:90,temp:'both'},{id:'c4',name:'蜂蜜拿鐵',price:90,temp:'both'},{id:'c5',name:'卡布奇諾',price:80,temp:'hot'},{id:'c6',name:'焦糖西西里',price:90,temp:'cold'}]},
   {id:'milk-tea',label:'🥛 醇奶｜茶奶',items:[{id:'m1',name:'濃醇鮮奶',price:70,temp:'both'},{id:'m2',name:'紅茶茶奶',price:80,temp:'both'},{id:'m3',name:'焦糖茶奶',price:90,temp:'both'},{id:'m4',name:'伯爵茶奶',price:80,temp:'both'},{id:'m5',name:'蜂蜜茶奶',price:90,temp:'both'}]},
@@ -471,7 +476,7 @@ const MENU=[
   {id:'decaf',label:'🌿 無咖啡因',items:[{id:'n1',name:'南非國寶茶',price:80,temp:'hot'},{id:'n2',name:'黃金蕎麥茶',price:90,temp:'hot'},{id:'n3',name:'洋甘菊茶',price:80,temp:'hot'},{id:'n4',name:'菊決枸杞茶',price:90,temp:'hot'},{id:'n5',name:'蜂蜜檸檬',price:90,temp:'cold'}]},
   {id:'bottled',label:'🍼 罐裝牛奶',special:'milk',items:[{id:'milk1',name:'罐裝牛奶',price:0,temp:'cold'}]},
 ];
-let S={profile:null,selDate:null,selTime:null,selMilkDate:null,cart:[],staging:{},hasRack:null,lastOrder:null,settings:{ntfyTopic:'',bearUrl:'',successImageUrl:'',successNote:'',milkLocation:'',milkPickupTime:'15:00',milkDeliveryDays:[2,5],milkDeadline:'16:30',milkOrdered:{},milkPaid:{},milkBuffer:{},milkYongmei:{},milkFridgeStock:{},milkSkipDates:[],closedDates:[],holidayNote:'',orderNote:'',milkPickedUp:{},seasonalItems:[],itemOverrides:{},customCategories:[],menuCategoryOrder:[],menuItemOrder:{},menuExtraItems:{},pausedKeywords:[]},_allOrders:[],_milkDeliveries:[],slotCounts:{}};
+let S={profile:null,selDate:null,selTime:null,selMilkDate:null,cart:[],staging:{},hasRack:null,lastOrder:null,teaUsage:{},settings:{ntfyTopic:'',bearUrl:'',successImageUrl:'',successNote:'',milkLocation:'',milkPickupTime:'15:00',milkDeliveryDays:[2,5],milkDeadline:'16:30',milkOrdered:{},milkPaid:{},milkBuffer:{},milkYongmei:{},milkFridgeStock:{},milkSkipDates:[],closedDates:[],holidayNote:'',orderNote:'',milkPickedUp:{},teaPickedUp:{},seasonalItems:[],itemOverrides:{},customCategories:[],menuCategoryOrder:[],menuItemOrder:{},menuExtraItems:{},pausedKeywords:[]},_allOrders:[],_milkDeliveries:[],slotCounts:{}};
 let db=null,_unsubOrders=null,curFilter='all',activeTab='coffee',_fixedMonth=null;
 async function init(){
 
@@ -482,7 +487,7 @@ async function init(){
     subscribeSlotCounts();
     subscribeSettings();
     const p=localStorage.getItem('drinkProfile');
-    if(p){S.profile=JSON.parse(p);renderProfileChip();showView('v-order');}else showView('v-profile');
+    if(p){S.profile=JSON.parse(p);renderProfileChip();showView('v-order');loadTeaUsage();}else showView('v-profile');
     const nv=nextValidDate();if(nv){S.selDate=nv.date;S.selTime=nv.slot;}
     updateDTDisplay();buildMenu();renderCart();renderNotices();
     startTimeWatcher();updateSnow();
@@ -504,7 +509,7 @@ function checkTimeValidity(){
     else{const nv=nextValidDate();if(nv){S.selDate=nv.date;S.selTime=nv.slot;updateDTDisplay();showToast(`⏰ 今日時段已截止，已調整為 ${nv.date.getMonth()+1}/${nv.date.getDate()} ${pad(nv.slot.h)}:${pad(nv.slot.m)}`);}}
   }
 }
-function saveProfile(){const name=document.getElementById('inp-name').value.trim(),dept=document.getElementById('inp-dept').value.trim();if(!name||!dept){showToast('請填寫所有欄位');return;}S.profile={name,dept};localStorage.setItem('drinkProfile',JSON.stringify(S.profile));renderProfileChip();showView('v-order');}
+function saveProfile(){const name=document.getElementById('inp-name').value.trim(),dept=document.getElementById('inp-dept').value.trim();if(!name||!dept){showToast('請填寫所有欄位');return;}S.profile={name,dept};localStorage.setItem('drinkProfile',JSON.stringify(S.profile));renderProfileChip();showView('v-order');loadTeaUsage();}
 function renderProfileChip(){if(!S.profile)return;const{name,dept}=S.profile;document.getElementById('profile-avatar').textContent=name[0];document.getElementById('profile-name-display').textContent=name;document.getElementById('profile-meta-display').textContent=dept;document.getElementById('inp-name').value=name;document.getElementById('inp-dept').value=dept;}
 function showView(id){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(id).classList.add('active');}
 // ── Date helpers ──
@@ -595,6 +600,7 @@ function buildMenu(){
       panels.appendChild(panel);
     }
   });
+  renderTeaSection();
 }
 function vb(n){return`<span class="vbadge">🎫×${n}</span>`;}
 function buildMenuCard(item,special){const stg=getStaging(item.id,item);const card=document.createElement('div');card.className='mic';card.id='card-'+item.id;let badgeCls='both';if(item.temp==='hot')badgeCls='hot';else if(item.temp==='cold')badgeCls='cold';let badgeIcon=item.temp==='hot'?'🔥':item.temp==='cold'?'🧊':'☕';let tagCls=badgeCls,tagLbl=item.temp==='hot'?'熱飲限定':item.temp==='cold'?'冰飲限定':'冷熱皆可';let priceHtml='';if(special==='milk')priceHtml=`<div style="text-align:right">${vb(4)}<div style="font-size:11px;color:var(--dim);margin-top:3px">每瓶</div></div>`;else{const disc=Math.round(item.price*0.7);priceHtml=`<div style="text-align:right"><div style="font-size:15px;font-weight:700;color:var(--gold)">🪙${disc}<span style="font-size:11px;color:var(--dim);text-decoration:line-through;margin-left:2px">$${item.price}</span></div><div style="margin-top:3px">${vb(item.voucherOverride??1)}</div></div>`;}
@@ -609,6 +615,7 @@ const statusEl=document.createElement('div');statusEl.className='cart-status';st
 if(item.noteEnabled&&item.note){const noteEl=document.createElement('div');noteEl.style.cssText='font-size:11px;color:var(--gold);padding:4px 8px 0;line-height:1.5';noteEl.textContent='📌 '+item.note;card.appendChild(noteEl);}
 setTimeout(()=>renderCardStatus(item.id),0);return card;}
 function findItem(id){
+  if(id&&id.startsWith('tea__'))return{id,name:id.slice(5),price:0,special:'tea',temp:null,paused:false,note:'',noteEnabled:false,voucherOverride:1};
   const ovs=S.settings.itemOverrides||{};
   const applyOv=(item,sp)=>{const ov=ovs[item.id]||{};return{...item,special:sp||null,price:ov.priceOverride!=null?ov.priceOverride:item.price,temp:ov.tempOverride||item.temp,paused:!!ov.paused||isKeywordPaused(item.name),note:ov.note||'',noteEnabled:!!ov.noteEnabled,voucherOverride:ov.voucherOverride??null};};
   for(const cat of MENU){
@@ -622,7 +629,7 @@ function findItem(id){
 function buildMilkDateChips(){const chipsEl=document.getElementById('milk-chips');const warnEl=document.getElementById('milk-warn');if(!chipsEl)return;const deliveries=getMilkDeliveries();S._milkDeliveries=deliveries;if(!S.selMilkDate&&deliveries.length>0)S.selMilkDate=deliveries[0].deliveryDate;if(!deliveries.length){chipsEl.innerHTML='<div style="color:var(--dim);font-size:13px">暫無可預訂日期</div>';return;}chipsEl.innerHTML=deliveries.map(({deliveryDate,deadline,label},i)=>{const isSel=S.selMilkDate&&deliveryDate.toDateString()===S.selMilkDate.toDateString();return`<div class="mdc${isSel?' active':''}" onclick="pickMilkDate(${i})"><div class="mdc-d">${label}</div><div class="mdc-dl">截止 ${deadline.getMonth()+1}/${deadline.getDate()} ${pad(deadline.getHours())}:${pad(deadline.getMinutes())}</div></div>`;}).join('');if(warnEl)warnEl.textContent=S.selMilkDate?`已選：${S.selMilkDate.getMonth()+1}/${S.selMilkDate.getDate()} ${S.settings.milkPickupTime||'15:00'} 取貨`:'';}
 function pickMilkDate(i){if(!S._milkDeliveries[i])return;S.selMilkDate=S._milkDeliveries[i].deliveryDate;buildMilkDateChips();}
 // ── Review ──
-function goReview(){const items=cartItems();if(!items.length){showToast('請先加入品項');return;}if(!S.profile){showToast('請先填寫個人資料');showView('v-profile');return;}const hasDrinkItems=items.some(i=>!i.special);if(hasDrinkItems&&(!S.selDate||!S.selTime)){showToast('請先選擇飲品取餐時間');return;}if(items.some(i=>i.special!=='milk')&&S.selDate&&isDateClosed(S.selDate)){showToast('該日為公休日，不開放飲品訂購（罐裝牛奶仍可選其他日期預購）');return;}
+function goReview(){const items=cartItems();if(!items.length){showToast('請先加入品項');return;}if(!S.profile){showToast('請先填寫個人資料');showView('v-profile');return;}const hasDrinkItems=items.some(i=>!i.special);if(hasDrinkItems&&(!S.selDate||!S.selTime)){showToast('請先選擇飲品取餐時間');return;}if(items.some(i=>!i.special)&&S.selDate&&isDateClosed(S.selDate)){showToast('該日為公休日，不開放飲品訂購（罐裝牛奶仍可選其他日期預購）');return;}
 if(hasDrinkItems&&S.selDate&&S.selTime){
   const newDrinkCups=items.filter(i=>!i.special).reduce((s,i)=>s+i.qty,0);
   const key=`${dateToISO(S.selDate)}_${pad(S.selTime.h)}:${pad(S.selTime.m)}`;
@@ -651,7 +658,7 @@ if(hasDrinkItems&&S.selDate&&S.selTime){
 }
 const dc=drinkCount();if(dc>=3){document.getElementById('rack-count').textContent=dc;const be=document.getElementById('bear-display');if(S.settings.bearUrl)be.innerHTML=`<img src="${S.settings.bearUrl}" style="width:80px;height:80px;object-fit:contain;border-radius:12px">`;else be.textContent='🐻‍❄️';document.getElementById('rack-modal').classList.add('open');}else{S.hasRack=null;renderReview();showView('v-review');}}
 function setRack(has){S.hasRack=has;document.getElementById('rack-modal').classList.remove('open');if(has)showToast('🐻‍❄️ 謝謝你的環保行動！');renderReview();showView('v-review');}
-function renderReview(){const{name,dept}=S.profile;const items=cartItems();const hasDrinkItems=items.some(i=>!i.special);const hasMilkItems=items.some(i=>i.special==='milk');let infoHtml=`<h3>訂餐資訊</h3><div class="osb-row"><span class="osb-key">姓名</span><span>${name}</span></div><div class="osb-row"><span class="osb-key">部門</span><span>${dept}</span></div>`;if(hasDrinkItems&&S.selDate&&S.selTime)infoHtml+=`<div style="background:rgba(212,160,32,.13);border:1.5px solid rgba(212,160,32,.4);border-radius:12px;padding:12px 16px;text-align:center;margin:8px 0"><div style="font-size:11px;color:var(--dim);letter-spacing:.8px;margin-bottom:2px">🕐 飲品取餐時間</div><div style="font-size:38px;font-weight:800;color:var(--gold);letter-spacing:3px;line-height:1.15">${pad(S.selTime.h)}:${pad(S.selTime.m)}</div><div style="font-size:14px;color:var(--text);margin-top:3px">${S.selDate.getMonth()+1}月${S.selDate.getDate()}日 &nbsp;週${DAYS_ZH[S.selDate.getDay()]}</div></div>`;if(hasMilkItems)infoHtml+=`<div class="osb-row"><span class="osb-key">牛奶取貨</span><span>${S.settings.milkPickupTime||'15:00'} 開放取貨</span></div>`;if(S.hasRack!=null)infoHtml+=`<div class="osb-row"><span class="osb-key">杯架</span><span>${S.hasRack?'✅ 有帶':'❌ 沒有'}</span></div>`;document.getElementById('review-info').innerHTML=infoHtml;
+function renderReview(){const{name,dept}=S.profile;const items=cartItems();const hasDrinkItems=items.some(i=>!i.special);const hasMilkItems=items.some(i=>i.special==='milk');let infoHtml=`<h3>訂餐資訊</h3><div class="osb-row"><span class="osb-key">姓名</span><span>${name}</span></div><div class="osb-row"><span class="osb-key">部門</span><span>${dept}</span></div>`;if(hasDrinkItems&&S.selDate&&S.selTime)infoHtml+=`<div style="background:rgba(212,160,32,.13);border:1.5px solid rgba(212,160,32,.4);border-radius:12px;padding:12px 16px;text-align:center;margin:8px 0"><div style="font-size:11px;color:var(--dim);letter-spacing:.8px;margin-bottom:2px">🕐 飲品取餐時間</div><div style="font-size:38px;font-weight:800;color:var(--gold);letter-spacing:3px;line-height:1.15">${pad(S.selTime.h)}:${pad(S.selTime.m)}</div><div style="font-size:14px;color:var(--text);margin-top:3px">${S.selDate.getMonth()+1}月${S.selDate.getDate()}日 &nbsp;週${DAYS_ZH[S.selDate.getDay()]}</div></div>`;if(hasMilkItems)infoHtml+=`<div class="osb-row"><span class="osb-key">牛奶取貨</span><span>${S.settings.milkPickupTime||'15:00'} 開放取貨</span></div>`;const hasTeaItems=items.some(i=>i.special==='tea');if(hasTeaItems){const tmrw=new Date();tmrw.setDate(tmrw.getDate()+1);infoHtml+=`<div class="osb-row"><span class="osb-key">🍵 茶包取貨</span><span style="color:var(--green);font-weight:600">${tmrw.getMonth()+1}/${tmrw.getDate()} 隔日取貨</span></div>`;}if(S.hasRack!=null)infoHtml+=`<div class="osb-row"><span class="osb-key">杯架</span><span>${S.hasRack?'✅ 有帶':'❌ 沒有'}</span></div>`;document.getElementById('review-info').innerHTML=infoHtml;
 const listEl=document.getElementById('review-list');listEl.innerHTML='';items.forEach(entry=>{const item=findItem(entry.id);if(!item)return;const row=document.createElement('div');row.className='review-row';row.id='rrow-'+entry.cartId;const tl=entry.temp==='hot'?'(熱)':entry.temp==='cold'?'(冰)':'';let payL='';if(entry.special==='milk')payL=`🎫×4/瓶（${entry.milkDateLabel||''}）`;else{const vn=entry.voucherOverride??1;payL=entry.payment==='v1'?`🎫×${vn}`:`🪙${Math.round(item.price*0.7)}`;}let priceOut='';if(entry.special==='milk')priceOut=`🎫×${4*entry.qty}`;else{const vn=entry.voucherOverride??1;priceOut=entry.payment==='v1'?`🎫×${vn*entry.qty}`:`🪙${Math.round(item.price*0.7)*entry.qty}`;}row.innerHTML=`<div class="rr-info"><div class="rr-name">${entry.name} ${tl}</div><div class="rr-meta">${payL}</div></div><div class="rqc"><button class="rqb" onclick="reviewQty('${entry.cartId}',-1)">−</button><div class="rqn" id="rqty-${entry.cartId}">${entry.qty}</div><button class="rqb" onclick="reviewQty('${entry.cartId}',1)">+</button></div><div class="rr-price" id="rprice-${entry.cartId}">${priceOut}</div>`;listEl.appendChild(row);});renderReviewTotal();}
 function reviewQty(cartId,delta){const idx=S.cart.findIndex(e=>e.cartId===cartId);if(idx<0)return;const entry=S.cart[idx];const newQty=Math.max(0,(entry.qty||0)+delta);if(newQty===0){S.cart.splice(idx,1);const row=document.getElementById('rrow-'+cartId);if(row)row.remove();}else{entry.qty=newQty;const qEl=document.getElementById('rqty-'+cartId);if(qEl)qEl.textContent=newQty;const pEl=document.getElementById('rprice-'+cartId);if(pEl){const item=findItem(entry.id);let priceOut='';if(entry.special==='milk')priceOut=`🎫×${4*newQty}`;else{const vn=entry.voucherOverride??1;priceOut=entry.payment==='v1'?`🎫×${vn*newQty}`:`🪙${Math.round(item.price*0.7)*newQty}`;}pEl.textContent=priceOut;}}renderReviewTotal();renderCart();renderCardStatus(entry.id);if(!cartItems().length){showView('v-order');showToast('購物車已清空');}}
 function renderReviewTotal(){const{cash,vouchers}=cartTotal();const total=cartItems().reduce((s,i)=>s+i.qty,0);let html=`<div class="trow"><span class="tlabel">品項合計</span><span class="tval">${total} 件</span></div>`;if(cash>0)html+=`<div class="trow"><span class="tlabel">應付現金</span><span class="grand">🪙 $${cash}</span></div>`;if(vouchers>0)html+=`<div class="trow"><span class="tlabel">兌換券合計</span><span class="grand">${vb(vouchers)}</span></div>`;document.getElementById('review-total').innerHTML=html;}
@@ -659,13 +666,14 @@ function renderReviewTotal(){const{cash,vouchers}=cartTotal();const total=cartIt
 function makeOrderId(){const n=new Date();return`ORD-${n.getFullYear()}${pad(n.getMonth()+1)}${pad(n.getDate())}${pad(n.getHours())}${pad(n.getMinutes())}${pad(n.getSeconds())}`;}
 async function submitOrder(){
   const items=cartItems();if(!items.length)return;
-  const hasDrinkItems=items.some(i=>!i.special);const hasMilkItems=items.some(i=>i.special==='milk');
+  const hasDrinkItems=items.some(i=>!i.special);const hasMilkItems=items.some(i=>i.special==='milk');const hasTeaItems=items.some(i=>i.special==='tea');
   const submitBtn=document.getElementById('submit-btn');submitBtn.disabled=true;submitBtn.textContent='提交中...';
   const{cash,vouchers}=cartTotal();
   let orderDate='',orderTime='',isMilkOnly=false;
   if(hasDrinkItems&&S.selDate&&S.selTime){orderDate=S.selDate.toLocaleDateString('zh-TW');orderTime=`${pad(S.selTime.h)}:${pad(S.selTime.m)}`;}
   else if(hasMilkItems&&!hasDrinkItems){const fm=items.find(i=>i.special==='milk');orderDate=fm?.milkDate?new Date(fm.milkDate).toLocaleDateString('zh-TW'):'';orderTime='15:00 取貨';isMilkOnly=true;}
-  const order={id:makeOrderId(),createdAt:new Date().toISOString(),profile:{name:S.profile.name,dept:S.profile.dept},date:orderDate,time:orderTime,isMilk:isMilkOnly,dateISO:hasDrinkItems&&S.selDate?dateToISO(S.selDate):(items.find(i=>i.special==='milk')?.milkDate?dateToISO(items.find(i=>i.special==='milk').milkDate):dateToISO(new Date())),items:items.map(e=>({id:e.id,name:e.name,qty:e.qty,temp:e.temp,payment:e.payment,special:e.special||null,milkDateLabel:e.milkDateLabel||null,milkDateISO:e.milkDateISO||null})),hasRack:S.hasRack,cash,vouchers};
+  const isTeaOnly=hasTeaItems&&!hasDrinkItems&&!hasMilkItems;let teaDate='';if(hasTeaItems){const tmrw=new Date();tmrw.setDate(tmrw.getDate()+1);teaDate=dateToISO(tmrw);}const teaItems=items.filter(i=>i.special==='tea').map(i=>({type:i.name,qty:i.qty}));
+  const order={id:makeOrderId(),createdAt:new Date().toISOString(),profile:{name:S.profile.name,dept:S.profile.dept},date:orderDate,time:orderTime,isMilk:isMilkOnly,hasTea:hasTeaItems,isTeaOnly,teaDate,teaItems,dateISO:hasDrinkItems&&S.selDate?dateToISO(S.selDate):(items.find(i=>i.special==='milk')?.milkDate?dateToISO(items.find(i=>i.special==='milk').milkDate):dateToISO(new Date())),items:items.map(e=>({id:e.id,name:e.name,qty:e.qty,temp:e.temp,payment:e.payment,special:e.special||null,milkDateLabel:e.milkDateLabel||null,milkDateISO:e.milkDateISO||null})),hasRack:S.hasRack,cash,vouchers};
   try{
     await db.collection('orders').doc(order.id).set(order);
     updateSlotCount(order,1).catch(e=>console.error('slotCount +1 failed:',e));
@@ -690,11 +698,11 @@ async function submitOrder(){
       if(calLines.length)msg+='\n📅 '+calLines.join('\n📅 ');
       fetch(`https://ntfy.sh/${S.settings.ntfyTopic}`,{method:'POST',body:msg}).catch(()=>{});
     }
-    renderSuccess(order);showView('v-success');S.cart=[];S.hasRack=null;buildMenu();renderCart();
+    renderSuccess(order);showView('v-success');S.cart=[];S.hasRack=null;buildMenu();renderCart();if(order.hasTea)loadTeaUsage();
   }catch(e){showToast(`❌ ${e.message||'提交失敗，請重試'}`);}
   finally{submitBtn.disabled=false;submitBtn.textContent='✓ 確認預訂';}
 }
-function renderSuccess(order){let html=`<h3>訂單明細</h3><div class="osb-row"><span class="osb-key">訂單編號</span><span style="font-family:monospace;font-size:11px">${order.id}</span></div><div class="osb-row"><span class="osb-key">訂購人</span><span>${order.profile.name} / ${order.profile.dept}</span></div>`;if(!order.isMilk)html+=`<div style="background:rgba(212,160,32,.13);border:1.5px solid rgba(212,160,32,.4);border-radius:12px;padding:12px 16px;text-align:center;margin:8px 0"><div style="font-size:11px;color:var(--dim);letter-spacing:.8px;margin-bottom:2px">🕐 飲品取餐時間</div><div style="font-size:38px;font-weight:800;color:var(--gold);letter-spacing:3px;line-height:1.15">${order.time}</div><div style="font-size:14px;color:var(--text);margin-top:3px">${order.date}</div></div>`;html+=`<div style="height:1px;background:var(--border);margin:8px 0"></div>`;order.items.forEach(i=>{let p=i.payment==='cash'?'現金七折':i.payment==='v1'?`🎫×${i.qty}`:i.payment==='v4'?`🎫×${4*i.qty}`:`🎫×${2*i.qty}`;let extra=i.milkDateLabel?`<span style="font-size:11px;color:var(--dim);margin-left:4px">${i.milkDateLabel}</span>`:'';html+=`<div class="osb-row"><span>${i.name}${i.temp==='hot'?' 熱':i.temp==='cold'?' 冰':''} ×${i.qty}${extra}</span><span class="osb-key">${p}</span></div>`;});html+=`<div style="height:1px;background:var(--border);margin:8px 0"></div>`;if(order.cash>0)html+=`<div class="osb-row"><span class="osb-key">現金</span><span style="font-weight:700;color:var(--gold)">$${order.cash}</span></div>`;if(order.vouchers>0)html+=`<div class="osb-row"><span class="osb-key">兌換券</span><span style="font-weight:700;color:var(--gold)">×${order.vouchers} 張</span></div>`;if(order.hasRack!=null)html+=`<div class="osb-row"><span class="osb-key">杯架</span><span>${order.hasRack?'✅':'❌'}</span></div>`;document.getElementById('success-summary').innerHTML=html;const hasDrinks=order.items.some(i=>!i.special);
+function renderSuccess(order){let html=`<h3>訂單明細</h3><div class="osb-row"><span class="osb-key">訂單編號</span><span style="font-family:monospace;font-size:11px">${order.id}</span></div><div class="osb-row"><span class="osb-key">訂購人</span><span>${order.profile.name} / ${order.profile.dept}</span></div>`;if(!order.isMilk&&!order.isTeaOnly)html+=`<div style="background:rgba(212,160,32,.13);border:1.5px solid rgba(212,160,32,.4);border-radius:12px;padding:12px 16px;text-align:center;margin:8px 0"><div style="font-size:11px;color:var(--dim);letter-spacing:.8px;margin-bottom:2px">🕐 飲品取餐時間</div><div style="font-size:38px;font-weight:800;color:var(--gold);letter-spacing:3px;line-height:1.15">${order.time}</div><div style="font-size:14px;color:var(--text);margin-top:3px">${order.date}</div></div>`;if(order.hasTea){const td=order.teaDate?new Date(order.teaDate+'T00:00:00'):null;html+=`<div class="osb-row"><span class="osb-key">🍵 茶包取貨</span><span style="color:var(--green);font-weight:600">${td?`${td.getMonth()+1}/${td.getDate()} 隔日取貨`:'隔日取貨'}</span></div>`;}html+=`<div style="height:1px;background:var(--border);margin:8px 0"></div>`;order.items.forEach(i=>{let p=i.payment==='cash'?'現金七折':i.payment==='v1'?`🎫×${i.qty}`:i.payment==='v4'?`🎫×${4*i.qty}`:`🎫×${2*i.qty}`;let extra=i.milkDateLabel?`<span style="font-size:11px;color:var(--dim);margin-left:4px">${i.milkDateLabel}</span>`:'';html+=`<div class="osb-row"><span>${i.name}${i.temp==='hot'?' 熱':i.temp==='cold'?' 冰':''} ×${i.qty}${extra}</span><span class="osb-key">${p}</span></div>`;});html+=`<div style="height:1px;background:var(--border);margin:8px 0"></div>`;if(order.cash>0)html+=`<div class="osb-row"><span class="osb-key">現金</span><span style="font-weight:700;color:var(--gold)">$${order.cash}</span></div>`;if(order.vouchers>0)html+=`<div class="osb-row"><span class="osb-key">兌換券</span><span style="font-weight:700;color:var(--gold)">×${order.vouchers} 張</span></div>`;if(order.hasRack!=null)html+=`<div class="osb-row"><span class="osb-key">杯架</span><span>${order.hasRack?'✅':'❌'}</span></div>`;document.getElementById('success-summary').innerHTML=html;const hasDrinks=order.items.some(i=>!i.special);
   // Dynamic success icon
   const iconEl=document.getElementById('success-icon');const imgUrl=S.settings.successImageUrl||'';
   if(imgUrl){iconEl.innerHTML=`<img src="${imgUrl}" style="width:80px;height:80px;object-fit:contain;border-radius:12px">`;}else{iconEl.textContent='✅';}
@@ -703,6 +711,108 @@ function renderSuccess(order){let html=`<h3>訂單明細</h3><div class="osb-row
   const defaultNote=`✍️ <strong>請各位先行在兌換卷上簽名</strong><br>每一張兌換卷都需要簽名才有效`+(hasDrinks?`<br><br>☕ 因咖啡機有高度限制，無法自帶環保杯盛裝`:'');
   document.getElementById('success-sign-reminder').innerHTML=customNote?(customNote.replace(/\n/g,'<br>')):defaultNote;}
 function newOrder(){showView('v-order');}
+// ── Tea Section ──
+async function loadTeaUsage(){
+  S.teaUsage={};
+  if(!S.profile||new Date()>=TEA_DEADLINE){renderTeaSection();return;}
+  const{name,dept}=S.profile;
+  const now=new Date();
+  const thisMonth=`${now.getFullYear()}-${pad(now.getMonth()+1)}`;
+  try{
+    const snap=await db.collection('orders').where('hasTea','==',true).get();
+    const usage={};
+    snap.docs.forEach(doc=>{
+      const o=doc.data();
+      if(o.profile?.name===name&&o.profile?.dept===dept&&(o.createdAt||'').startsWith(thisMonth)){
+        (o.teaItems||[]).forEach(({type,qty})=>{usage[type]=(usage[type]||0)+qty;});
+      }
+    });
+    S.teaUsage=usage;
+  }catch(e){console.warn('loadTeaUsage:',e);}
+  renderTeaSection();
+}
+function renderTeaSection(){
+  const el=document.getElementById('tea-section');if(!el)return;
+  const now=new Date();
+  if(now>=TEA_DEADLINE){el.innerHTML='<div style="text-align:center;padding:12px;font-size:13px;color:var(--dim)">🍵 茶包年底活動已截止</div>';return;}
+  const remaining=TEA_DEADLINE-now;
+  const days=Math.floor(remaining/86400000);
+  const hours=Math.floor((remaining%86400000)/3600000);
+  const dLabel=days>0?`${days}天${hours}小時`:`${hours}小時`;
+  const BTN='width:32px;height:32px;border-radius:6px;border:1px solid var(--border);background:var(--surf2);color:var(--text);font-size:18px;cursor:pointer;font-family:inherit';
+  let html=`<div class="section-label" style="margin-top:4px">🍵 茶包年底活動 <span style="font-size:11px;font-weight:400;color:var(--red)">剩${dLabel}截止</span></div>`;
+  html+=`<div style="margin:0 12px 8px;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden">`;
+  TEA_TYPES.forEach((type,i)=>{
+    const used=S.teaUsage[type]||0;
+    const inCart=(S.cart.find(e=>e.cartId==='tea__'+type)||{}).qty||0;
+    const atLimit=used+inCart>=5;
+    const sep=i<TEA_TYPES.length-1?'border-bottom:1px solid rgba(255,255,255,.05)':'';
+    html+=`<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;${sep}">`;
+    html+=`<div><span style="font-size:14px">${type}</span>`;
+    if(used>0||inCart>0){html+=`<span style="font-size:11px;color:var(--dim);margin-left:6px">`;if(used>0)html+=`已訂${used}`;if(used>0&&inCart>0)html+=`+`;if(inCart>0)html+=`<span style="color:var(--green)">購物車${inCart}</span>`;html+=`</span>`;}
+    html+=`<span style="font-size:11px;color:${atLimit?'var(--red)':'var(--dim)'};margin-left:4px">/5包</span>`;
+    html+=`</div><div style="display:flex;align-items:center;gap:2px">`;
+    html+=`<button onclick="teaQtyChange('${type}',-1)" style="${BTN};${inCart<=0?'opacity:.4;cursor:default;pointer-events:none':''}">−</button>`;
+    html+=`<span style="min-width:30px;text-align:center;font-size:15px;font-weight:700">${inCart}</span>`;
+    html+=`<button onclick="teaQtyChange('${type}',1)" style="${BTN};border-color:${atLimit?'var(--border)':'rgba(68,170,85,.5)'};background:${atLimit?'var(--surf2)':'rgba(68,170,85,.15)'};color:${atLimit?'var(--dim)':'var(--green)'};${atLimit?'opacity:.4;cursor:default;pointer-events:none':''}">+</button>`;
+    html+=`</div></div>`;
+  });
+  html+=`</div><div style="margin:0 12px 10px;font-size:12px;color:var(--dim)">🎫 一包一張兌換券｜每款每人限訂5包（12月）｜隔日取貨</div>`;
+  el.innerHTML=html;
+}
+function teaQtyChange(type,delta){
+  const used=S.teaUsage[type]||0;
+  const idx=S.cart.findIndex(e=>e.cartId==='tea__'+type);
+  const currentQty=idx>=0?S.cart[idx].qty:0;
+  const newQty=currentQty+delta;
+  if(newQty<0)return;
+  if(delta>0&&used+newQty>5){showToast(`${type} 本月已達5包上限`);return;}
+  if(newQty===0){if(idx>=0)S.cart.splice(idx,1);}
+  else if(idx>=0){S.cart[idx].qty=newQty;}
+  else{S.cart.push({cartId:'tea__'+type,id:'tea__'+type,name:type,qty:newQty,special:'tea',payment:'v1',temp:null,price:0,voucherOverride:1});}
+  renderTeaSection();renderCart();
+}
+// ── Tea Admin ──
+function renderTeaAdmin(){
+  const el=document.getElementById('tea-admin-content');if(!el)return;
+  const teaOrders=S._allOrders.filter(o=>o.hasTea);
+  if(!teaOrders.length){el.innerHTML='<div style="color:var(--dim);padding:24px;text-align:center;font-size:13px">目前無茶包訂單</div>';return;}
+  const byDate={};
+  teaOrders.forEach(o=>{const d=o.teaDate||'未知';if(!byDate[d])byDate[d]=[];byDate[d].push(o);});
+  const teaPickedUp=S.settings.teaPickedUp||{};
+  let html='';
+  Object.keys(byDate).sort().forEach(dateISO=>{
+    const orders=byDate[dateISO];
+    let dateLabel=dateISO;
+    try{if(dateISO!=='未知'){const dt=new Date(dateISO+'T00:00:00');dateLabel=`${dt.getMonth()+1}/${dt.getDate()}（週${DAYS_ZH[dt.getDay()]}）取貨`;}}catch(e){}
+    const typeTotals={};
+    orders.forEach(o=>(o.teaItems||[]).forEach(({type,qty})=>{typeTotals[type]=(typeTotals[type]||0)+qty;}));
+    const totalV=orders.reduce((s,o)=>s+(o.vouchers||0),0);
+    html+=`<div style="margin-bottom:16px;background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--border)">`;
+    html+=`<div style="padding:12px 14px;background:rgba(68,170,85,.08);border-bottom:1px solid var(--border)">`;
+    html+=`<div style="font-weight:700;font-size:14px;color:var(--green)">🍵 ${dateLabel}</div>`;
+    html+=`<div style="font-size:12px;color:var(--dim);margin-top:4px">${Object.entries(typeTotals).map(([t,q])=>`${t}×${q}`).join('、')}｜共🎫×${totalV}</div></div>`;
+    orders.forEach(o=>{
+      const teaList=(o.teaItems||[]).map(i=>`${i.type}×${i.qty}`).join('、');
+      const key=`${dateISO}_${o.id}`;
+      const isPicked=!!teaPickedUp[key];
+      html+=`<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.04)">`;
+      html+=`<input type="checkbox" ${isPicked?'checked':''} onchange="toggleTeaPickup('${dateISO}','${o.id}')" style="width:18px;height:18px;cursor:pointer;accent-color:#5dd87a;flex-shrink:0">`;
+      html+=`<div style="flex:1"><div style="font-size:13px;${isPicked?'text-decoration:line-through;color:var(--dim)':''}">${o.profile.name}（${o.profile.dept}）</div>`;
+      html+=`<div style="font-size:12px;color:var(--dim)">${teaList}｜🎫×${o.vouchers||0}</div></div></div>`;
+    });
+    html+=`</div>`;
+  });
+  el.innerHTML=html;
+}
+async function toggleTeaPickup(dateISO,orderId){
+  const key=`${dateISO}_${orderId}`;
+  const cur=S.settings.teaPickedUp||{};
+  const wasChecked=!!cur[key];
+  if(wasChecked)delete cur[key];else cur[key]=true;
+  S.settings.teaPickedUp={...cur};
+  try{await db.collection('settings').doc('admin').set({teaPickedUp:S.settings.teaPickedUp},{merge:true});renderTeaAdmin();}catch(e){showToast('❌ 更新失敗');}
+}
 function gcalDate(dateISO,h,m){const d=new Date(dateISO+'T00:00:00');return`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(h)}${pad(m)}00`;}
 function gcalUrl(title,start,end,details,colorId){let u=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(details)}`;if(colorId)u+=`&colorId=${colorId}`;return u;}
 async function updateSlotCount(order,delta){const nonMilkQty=(order.items||[]).filter(i=>!i.special).reduce((s,i)=>s+i.qty,0);if(!nonMilkQty||!order.dateISO||!(order.time||'').match(/^\d+:\d+/))return;const key=`${order.dateISO}_${order.time}`;await db.collection('settings').doc('slotCounts').set({[key]:firebase.firestore.FieldValue.increment(delta)},{merge:true});}
@@ -715,7 +825,7 @@ async function adminSignOut(){if(_unsubOrders){_unsubOrders();_unsubOrders=null;
 async function sendPwReset(){const u=firebase.auth().currentUser;if(!u||!u.email){showToast('請先登入');return;}try{await firebase.auth().sendPasswordResetEmail(u.email);showToast('✅ 已寄出重設密碼信');}catch(e){showToast('❌ 寄送失敗');}}
 document.getElementById('pin-input').addEventListener('keydown',e=>{if(e.key==='Enter')checkPin();});
 function loadAdminUI(){document.getElementById('ntfy-topic').value=S.settings.ntfyTopic||'';document.getElementById('bear-url').value=S.settings.bearUrl||'';document.getElementById('success-image-url').value=S.settings.successImageUrl||'';document.getElementById('success-note').value=S.settings.successNote||'';document.getElementById('holiday-note').value=S.settings.holidayNote||'';document.getElementById('order-note').value=S.settings.orderNote||'';document.getElementById('milk-pickup-time').value=S.settings.milkPickupTime||'15:00';document.getElementById('milk-deadline').value=S.settings.milkDeadline||'16:30';document.getElementById('snow-mode').value=S.settings.snowMode||'auto';document.getElementById('snow-temp').value=S.settings.snowTemp??16;const days=S.settings.milkDeliveryDays||[2,5];[1,2,3,4,5,6].forEach(n=>{const el=document.getElementById('milk-day-'+n);if(el)el.checked=days.includes(n);});renderClosedDatesCalendar();}
-function switchAdminTab(tab){document.querySelectorAll('.atab').forEach((t,i)=>t.classList.toggle('active',['orders','milk','stock','settings'][i]===tab));document.querySelectorAll('.apanel').forEach(p=>p.classList.remove('active'));document.getElementById('panel-'+tab).classList.add('active');if(tab==='stock')renderProductsPanel();if(tab==='milk')renderMilkAdmin();}
+function switchAdminTab(tab){document.querySelectorAll('.atab').forEach((t,i)=>t.classList.toggle('active',['orders','milk','tea','stock','settings'][i]===tab));document.querySelectorAll('.apanel').forEach(p=>p.classList.remove('active'));document.getElementById('panel-'+tab).classList.add('active');if(tab==='stock')renderProductsPanel();if(tab==='milk')renderMilkAdmin();if(tab==='tea')renderTeaAdmin();}
 function filterOrders(chip){document.querySelectorAll('.fchip').forEach(c=>c.classList.remove('active'));chip.classList.add('active');curFilter=chip.dataset.f;renderOrderList(curFilter);}
 function renderOrderList(filter){
   const orders=S._allOrders;const todayStr=new Date().toLocaleDateString('zh-TW');
