@@ -678,7 +678,7 @@ async function submitOrder(){
     await db.collection('orders').doc(order.id).set(order);
     updateSlotCount(order,1).catch(e=>console.error('slotCount +1 failed:',e));
     S.lastOrder=order;
-    if(S.settings.ntfyTopic){
+    if(S.settings.discordWebhook){
       const itemStr=items.map(i=>{const t=i.special?'':(i.temp==='hot'?'(熱)':'(冰)');return`${i.name}${t}×${i.qty}`;}).join(' ');
       let msg=`${order.profile.name}｜${order.date} ${order.time}｜${itemStr}｜v:${vouchers} cash:$${cash}`;
       const calLines=[];
