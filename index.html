@@ -467,7 +467,7 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
 </div>
 <script>
 const DAYS_ZH=['日','一','二','三','四','五','六'];
-const TEA_TYPES=['伯爵茶','紅茶包','國寶茶','蕎麥茶','洋甘菊茶','蘋果茶','蜜桃茶'];
+const TEA_TYPES=['伯爵茶包','紅茶包','國寶茶包','蕎麥茶包','洋甘菊茶包','蘋果茶包','蜜桃茶包'];
 const TEA_DEADLINE=new Date('2026-12-30T17:00:00');
 const MENU=[
   {id:'coffee',label:'☕ 咖啡｜拿鐵',items:[{id:'c1',name:'經典美式',price:65,temp:'both'},{id:'c2',name:'經典拿鐵',price:80,temp:'both'},{id:'c3',name:'焦糖拿鐵',price:90,temp:'both'},{id:'c4',name:'蜂蜜拿鐵',price:90,temp:'both'},{id:'c5',name:'卡布奇諾',price:80,temp:'hot'},{id:'c6',name:'焦糖西西里',price:90,temp:'cold'}]},
@@ -679,7 +679,7 @@ async function submitOrder(){
     updateSlotCount(order,1).catch(e=>console.error('slotCount +1 failed:',e));
     S.lastOrder=order;
     if(S.settings.discordWebhook){
-      const itemStr=items.map(i=>{const t=i.special==='tea'?'(茶包)':i.special?'':(i.temp==='hot'?'(熱)':'(冰)');return`${i.name}${t}×${i.qty}`;}).join(' ');
+      const itemStr=items.map(i=>{const t=i.special?'':(i.temp==='hot'?'(熱)':'(冰)');return`${i.name}${t}×${i.qty}`;}).join(' ');
       let msg=`${order.profile.name}｜${order.date} ${order.time}｜${itemStr}｜v:${vouchers} cash:$${cash}`;
       const calLines=[];
       // 飲品事件：開始=取餐時間-杯數×5分鐘，結束=取餐時間
