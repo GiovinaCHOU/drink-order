@@ -678,6 +678,7 @@ async function submitOrder(){
     await db.collection('orders').doc(order.id).set(order);
     updateSlotCount(order,1).catch(e=>console.error('slotCount +1 failed:',e));
     S.lastOrder=order;
+    console.log('[notify] discordWebhook=',S.settings.discordWebhook);
     if(S.settings.discordWebhook){
       const itemStr=items.map(i=>{const t=i.special?'':(i.temp==='hot'?'(熱)':'(冰)');return`${i.name}${t}×${i.qty}`;}).join(' ');
       let msg=`${order.profile.name}｜${order.date} ${order.time}｜${itemStr}｜v:${vouchers} cash:$${cash}`;
@@ -696,7 +697,7 @@ async function submitOrder(){
         calLines.push(gcalUrl(title,startStr,endStr,details+'',1));// 1=Lavender 薰衣草色
       }
       if(calLines.length)msg+='\n📅 '+calLines.join('\n📅 ');
-      if(S.settings.discordWebhook)fetch(S.settings.discordWebhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:msg})}).catch(()=>{});
+      if(S.settings.discordWebhook)fetch(S.settings.discordWebhook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({content:msg})}).then(r=>console.log('[notify] discord resp:',r.status)).catch(e=>console.error('[notify] discord error:',e));
     }
     renderSuccess(order);showView('v-success');S.cart=[];S.hasRack=null;buildMenu();renderCart();if(order.hasTea)loadTeaUsage();
   }catch(e){showToast(`❌ ${e.message||'提交失敗，請重試'}`);}
