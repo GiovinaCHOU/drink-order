@@ -494,7 +494,7 @@ async function init(){
   }catch(e){console.error(e);showToast('⚠️ 資料庫連線失敗，請檢查網路');showView('v-profile');}
 }
 async function loadSettingsFromDB(){const s=await db.collection('settings').doc('admin').get();if(s.exists){const d=s.data();S.settings={...S.settings,...d};if(!Array.isArray(S.settings.closedDates))S.settings.closedDates=[];}}
-function subscribeOrders(){if(_unsubOrders)_unsubOrders();_unsubOrders=db.collection('orders').orderBy('createdAt','desc').limit(300).onSnapshot(s=>{S._allOrders=s.docs.map(d=>d.data());renderOrderList(curFilter);if(document.getElementById('panel-tea')?.classList.contains('active'))renderTeaAdmin();});}
+function subscribeOrders(){if(_unsubOrders)_unsubOrders();_unsubOrders=db.collection('orders').orderBy('createdAt','desc').limit(300).onSnapshot(s=>{S._allOrders=s.docs.map(d=>d.data());renderOrderList(curFilter);if(document.getElementById('panel-tea')?.classList.contains('active'))renderTeaAdmin();},e=>{console.error('subscribeOrders error:',e);});}
 let _unsubSlots=null,_unsubSettings=null;
 function subscribeSettings(){if(_unsubSettings)_unsubSettings();_unsubSettings=db.collection('settings').doc('admin').onSnapshot(s=>{if(s.exists){const d=s.data();S.settings={...S.settings,...d};if(!Array.isArray(S.settings.closedDates))S.settings.closedDates=[];}renderNotices();buildMilkDateChips();updateSnow();},e=>console.warn('settings sync error:',e));}
 function subscribeSlotCounts(){if(_unsubSlots)_unsubSlots();_unsubSlots=db.collection('settings').doc('slotCounts').onSnapshot(s=>{S.slotCounts=s.exists?s.data():{};if(S.selDate&&S.selTime&&document.getElementById('v-order').classList.contains('active'))checkTimeValidity();},e=>{console.warn('slotCounts subscription error:',e);});}
@@ -776,7 +776,7 @@ function teaQtyChange(type,delta){
 function renderTeaAdmin(){
   const el=document.getElementById('tea-admin-content');if(!el)return;
   const teaOrders=S._allOrders.filter(o=>o.hasTea);
-  if(!teaOrders.length){el.innerHTML='<div style="color:var(--dim);padding:24px;text-align:center;font-size:13px">目前無茶包訂單</div>';return;}
+  if(!teaOrders.length){el.innerHTML=`<div style="color:var(--dim);padding:24px;text-align:center;font-size:13px">目前無茶包訂單<br><span style="font-size:11px">（已載入 ${S._allOrders.length} 筆訂單）</span></div>`;return;}
   const byDate={};
   teaOrders.forEach(o=>{const d=o.teaDate||'未知';if(!byDate[d])byDate[d]=[];byDate[d].push(o);});
   const teaPickedUp=S.settings.teaPickedUp||{};
