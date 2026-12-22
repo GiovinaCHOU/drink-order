@@ -364,7 +364,6 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
   <div class="admin-tabs">
     <button class="atab active" onclick="switchAdminTab('orders')">訂單</button>
     <button class="atab" onclick="switchAdminTab('milk')">牛奶叫貨</button>
-    <button class="atab" onclick="switchAdminTab('tea')">茶包活動</button>
     <button class="atab" onclick="switchAdminTab('stock')">商品管理</button>
     <button class="atab" onclick="switchAdminTab('settings')">設定</button>
   </div>
@@ -381,7 +380,6 @@ body{font-family:-apple-system,'PingFang TC','Noto Sans TC',sans-serif;
       <div id="order-list"></div>
     </div>
     <div class="apanel" id="panel-milk"><div style="height:8px"></div><div id="milk-admin-content"></div></div>
-    <div class="apanel" id="panel-tea"><div style="height:8px"></div><div id="tea-admin-content"></div></div>
     <div class="apanel" id="panel-stock">
       <div style="height:8px"></div>
       <div id="products-admin-content"></div>
@@ -494,7 +492,7 @@ async function init(){
   }catch(e){console.error(e);showToast('⚠️ 資料庫連線失敗，請檢查網路');showView('v-profile');}
 }
 async function loadSettingsFromDB(){const s=await db.collection('settings').doc('admin').get();if(s.exists){const d=s.data();S.settings={...S.settings,...d};if(!Array.isArray(S.settings.closedDates))S.settings.closedDates=[];}}
-function subscribeOrders(){if(_unsubOrders)_unsubOrders();_unsubOrders=db.collection('orders').orderBy('createdAt','desc').limit(300).onSnapshot(s=>{S._allOrders=s.docs.map(d=>d.data());renderOrderList(curFilter);if(document.getElementById('panel-tea')?.classList.contains('active'))renderTeaAdmin();},e=>{console.error('subscribeOrders error:',e);});}
+function subscribeOrders(){if(_unsubOrders)_unsubOrders();_unsubOrders=db.collection('orders').orderBy('createdAt','desc').limit(300).onSnapshot(s=>{S._allOrders=s.docs.map(d=>d.data());renderOrderList(curFilter);},e=>{console.error('subscribeOrders error:',e);});}
 let _unsubSlots=null,_unsubSettings=null;
 function subscribeSettings(){if(_unsubSettings)_unsubSettings();_unsubSettings=db.collection('settings').doc('admin').onSnapshot(s=>{if(s.exists){const d=s.data();S.settings={...S.settings,...d};if(!Array.isArray(S.settings.closedDates))S.settings.closedDates=[];}renderNotices();buildMilkDateChips();updateSnow();},e=>console.warn('settings sync error:',e));}
 function subscribeSlotCounts(){if(_unsubSlots)_unsubSlots();_unsubSlots=db.collection('settings').doc('slotCounts').onSnapshot(s=>{S.slotCounts=s.exists?s.data():{};if(S.selDate&&S.selTime&&document.getElementById('v-order').classList.contains('active'))checkTimeValidity();},e=>{console.warn('slotCounts subscription error:',e);});}
@@ -772,47 +770,6 @@ function teaQtyChange(type,delta){
   else{S.cart.push({cartId:'tea__'+type,id:'tea__'+type,name:type,qty:newQty,special:'tea',payment:'v1',temp:null,price:0,voucherOverride:1});}
   renderTeaSection();renderCart();
 }
-// ── Tea Admin ──
-function renderTeaAdmin(){
-  const el=document.getElementById('tea-admin-content');if(!el)return;
-  const teaOrders=S._allOrders.filter(o=>o.hasTea);
-  if(!teaOrders.length){el.innerHTML=`<div style="color:var(--dim);padding:24px;text-align:center;font-size:13px">目前無茶包訂單<br><span style="font-size:11px">（已載入 ${S._allOrders.length} 筆訂單）</span></div>`;return;}
-  const byDate={};
-  teaOrders.forEach(o=>{const d=o.teaDate||'未知';if(!byDate[d])byDate[d]=[];byDate[d].push(o);});
-  const teaPickedUp=S.settings.teaPickedUp||{};
-  let html='';
-  Object.keys(byDate).sort().forEach(dateISO=>{
-    const orders=byDate[dateISO];
-    let dateLabel=dateISO;
-    try{if(dateISO!=='未知'){const dt=new Date(dateISO+'T00:00:00');dateLabel=`${dt.getMonth()+1}/${dt.getDate()}（週${DAYS_ZH[dt.getDay()]}）取貨`;}}catch(e){}
-    const typeTotals={};
-    orders.forEach(o=>(o.teaItems||[]).forEach(({type,qty})=>{typeTotals[type]=(typeTotals[type]||0)+qty;}));
-    const totalV=orders.reduce((s,o)=>s+(o.vouchers||0),0);
-    html+=`<div style="margin-bottom:16px;background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--border)">`;
-    html+=`<div style="padding:12px 14px;background:rgba(68,170,85,.08);border-bottom:1px solid var(--border)">`;
-    html+=`<div style="font-weight:700;font-size:14px;color:var(--green)">🍵 ${dateLabel}</div>`;
-    html+=`<div style="font-size:12px;color:var(--dim);margin-top:4px">${Object.entries(typeTotals).map(([t,q])=>`${t}×${q}`).join('、')}｜共🎫×${totalV}</div></div>`;
-    orders.forEach(o=>{
-      const teaList=(o.teaItems||[]).map(i=>`${i.type}×${i.qty}`).join('、');
-      const key=`${dateISO}_${o.id}`;
-      const isPicked=!!teaPickedUp[key];
-      html+=`<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.04)">`;
-      html+=`<input type="checkbox" ${isPicked?'checked':''} onchange="toggleTeaPickup('${dateISO}','${o.id}')" style="width:18px;height:18px;cursor:pointer;accent-color:#5dd87a;flex-shrink:0">`;
-      html+=`<div style="flex:1"><div style="font-size:13px;${isPicked?'text-decoration:line-through;color:var(--dim)':''}">${o.profile.name}（${o.profile.dept}）</div>`;
-      html+=`<div style="font-size:12px;color:var(--dim)">${teaList}｜🎫×${o.vouchers||0}</div></div></div>`;
-    });
-    html+=`</div>`;
-  });
-  el.innerHTML=html;
-}
-async function toggleTeaPickup(dateISO,orderId){
-  const key=`${dateISO}_${orderId}`;
-  const cur=S.settings.teaPickedUp||{};
-  const wasChecked=!!cur[key];
-  if(wasChecked)delete cur[key];else cur[key]=true;
-  S.settings.teaPickedUp={...cur};
-  try{await db.collection('settings').doc('admin').set({teaPickedUp:S.settings.teaPickedUp},{merge:true});renderTeaAdmin();}catch(e){showToast('❌ 更新失敗');}
-}
 function gcalDate(dateISO,h,m){const d=new Date(dateISO+'T00:00:00');return`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(h)}${pad(m)}00`;}
 function gcalUrl(title,start,end,details,colorId){let u=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${start}/${end}&details=${encodeURIComponent(details)}`;if(colorId)u+=`&colorId=${colorId}`;return u;}
 async function updateSlotCount(order,delta){const nonMilkQty=(order.items||[]).filter(i=>!i.special).reduce((s,i)=>s+i.qty,0);if(!nonMilkQty||!order.dateISO||!(order.time||'').match(/^\d+:\d+/))return;const key=`${order.dateISO}_${order.time}`;await db.collection('settings').doc('slotCounts').set({[key]:firebase.firestore.FieldValue.increment(delta)},{merge:true});}
@@ -825,7 +782,7 @@ async function adminSignOut(){if(_unsubOrders){_unsubOrders();_unsubOrders=null;
 async function sendPwReset(){const u=firebase.auth().currentUser;if(!u||!u.email){showToast('請先登入');return;}try{await firebase.auth().sendPasswordResetEmail(u.email);showToast('✅ 已寄出重設密碼信');}catch(e){showToast('❌ 寄送失敗');}}
 document.getElementById('pin-input').addEventListener('keydown',e=>{if(e.key==='Enter')checkPin();});
 function loadAdminUI(){document.getElementById('discord-webhook').value=S.settings.discordWebhook||'';document.getElementById('bear-url').value=S.settings.bearUrl||'';document.getElementById('success-image-url').value=S.settings.successImageUrl||'';document.getElementById('success-note').value=S.settings.successNote||'';document.getElementById('holiday-note').value=S.settings.holidayNote||'';document.getElementById('order-note').value=S.settings.orderNote||'';document.getElementById('milk-pickup-time').value=S.settings.milkPickupTime||'15:00';document.getElementById('milk-deadline').value=S.settings.milkDeadline||'16:30';document.getElementById('snow-mode').value=S.settings.snowMode||'auto';document.getElementById('snow-temp').value=S.settings.snowTemp??16;const days=S.settings.milkDeliveryDays||[2,5];[1,2,3,4,5,6].forEach(n=>{const el=document.getElementById('milk-day-'+n);if(el)el.checked=days.includes(n);});renderClosedDatesCalendar();}
-function switchAdminTab(tab){document.querySelectorAll('.atab').forEach((t,i)=>t.classList.toggle('active',['orders','milk','tea','stock','settings'][i]===tab));document.querySelectorAll('.apanel').forEach(p=>p.classList.remove('active'));document.getElementById('panel-'+tab).classList.add('active');if(tab==='stock')renderProductsPanel();if(tab==='milk')renderMilkAdmin();if(tab==='tea')renderTeaAdmin();}
+function switchAdminTab(tab){document.querySelectorAll('.atab').forEach((t,i)=>t.classList.toggle('active',['orders','milk','stock','settings'][i]===tab));document.querySelectorAll('.apanel').forEach(p=>p.classList.remove('active'));document.getElementById('panel-'+tab).classList.add('active');if(tab==='stock')renderProductsPanel();if(tab==='milk')renderMilkAdmin();}
 function filterOrders(chip){document.querySelectorAll('.fchip').forEach(c=>c.classList.remove('active'));chip.classList.add('active');curFilter=chip.dataset.f;renderOrderList(curFilter);}
 function renderOrderList(filter){
   const orders=S._allOrders;const todayStr=new Date().toLocaleDateString('zh-TW');
